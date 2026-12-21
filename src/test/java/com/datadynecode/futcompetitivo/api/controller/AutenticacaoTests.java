@@ -28,25 +28,33 @@ class AutenticacaoTests {
     @Autowired PasswordEncoder encoder;
     @Autowired JwtDecoder decoder;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired com.datadynecode.futcompetitivo.api.service.UsuarioService usuarioService;
 
     @Test
-    void cadastraAutenticaRevogaEMantemRotasAbertas() throws Exception {
+    void exigeAutenticacaoNaEscritaEMantemConsultasPublicas() throws Exception {
         assertTrue(roles.findByAuthority("ROLE_ADMIN").isPresent());
         assertTrue(roles.findByAuthority("ROLE_USER").isPresent());
+        usuarioService.cadastrar(new com.datadynecode.futcompetitivo.api.dto.UsuarioRequest(
+                "Inicial", "Teste", "inicial@example.com", "Inicial123!"));
+        var sessaoInicial=login("inicial@example.com","Inicial123!","segredo");
+        assertEquals(200,sessaoInicial.statusCode(),sessaoInicial.body());
+        String tokenInicial=JsonPath.read(sessaoInicial.body(),"$.access_token");
         String cadastro = """
             {"nome":"Maria","sobrenome":"Silva","email":"maria@example.com","senha":"Usuario123!"}
             """;
-        var criado = enviar("POST", "/usuarios", cadastro, "application/json", null);
+        assertEquals(401,enviar("POST","/usuarios",cadastro,"application/json",null).statusCode());
+        var criado = enviar("POST", "/usuarios", cadastro, "application/json", "Bearer "+tokenInicial);
         assertEquals(201, criado.statusCode(), criado.body());
         assertFalse(criado.body().contains("senha"));
         assertEquals(java.util.List.of("ROLE_USER"), JsonPath.read(criado.body(), "$.roles"));
         var usuario = usuarios.findByEmail("maria@example.com").orElseThrow();
         assertNotEquals("Usuario123!", usuario.getSenha());
         assertTrue(encoder.matches("Usuario123!", usuario.getSenha()));
-        assertEquals(409, enviar("POST", "/usuarios", cadastro, "application/json", null).statusCode());
+        assertEquals(409, enviar("POST", "/usuarios", cadastro, "application/json", "Bearer "+tokenInicial).statusCode());
         assertEquals(200, enviar("GET", "/usuarios", null, null, null).statusCode());
         assertEquals(200, enviar("GET", "/jogadores", null, null, null).statusCode());
-        assertEquals(201, enviar("POST", "/jogadores", "{\"nome\":\"Jogador aberto\"}", "application/json", null).statusCode());
+        assertEquals(401, enviar("POST", "/jogadores", "{\"nome\":\"Jogador protegido\"}", "application/json", null).statusCode());
+        assertEquals(201, enviar("POST", "/jogadores", "{\"nome\":\"Jogador protegido\"}", "application/json", "Bearer "+tokenInicial).statusCode());
 
         var login = login("Usuario123!", "segredo");
         assertEquals(200, login.statusCode(), login.body());
@@ -77,7 +85,7 @@ class AutenticacaoTests {
         for (String recurso : java.util.List.of("jogadores", "equipes")) {
             String corpo = recurso.equals("jogadores") ? "{\"nome\":\"Jogador restrito\"}"
                     : "{\"nome\":\"Equipe restrita\",\"logoUrl\":\"https://example.com/logo.png\"}";
-            var cadastroRestrito = enviar("POST", "/" + recurso, corpo, "application/json", null);
+            var cadastroRestrito = enviar("POST", "/" + recurso, corpo, "application/json", "Bearer "+token);
             assertEquals(201, cadastroRestrito.statusCode(), cadastroRestrito.body());
             Number id = JsonPath.read(cadastroRestrito.body(), "$.id");
             String rota = "/" + recurso + "/" + id.longValue();
@@ -104,13 +112,45 @@ class AutenticacaoTests {
         verificarPermissoesOrganizacao(token, tokenAdmin);
         verificarPermissoesGruposManuais(token, tokenAdmin);
         verificarIdentificacaoCampeonato(token, tokenAdmin);
+        verificarCancelamentoDesistencia(token, tokenAdmin);
         assertEquals(400, login("errada", "segredo").statusCode());
         assertEquals(401, login("Usuario123!", "errado").statusCode());
         assertEquals(204, enviar("POST", "/auth/logout", "", null, "Bearer " + token).statusCode());
         assertEquals(401, enviar("GET", "/usuarios", null, null, "Bearer " + token).statusCode());
+        assertEquals(401, enviar("POST", "/jogadores", "{\"nome\":\"Token revogado\"}", "application/json", "Bearer " + token).statusCode());
         assertEquals(200, enviar("GET", "/usuarios", null, null, null).statusCode());
-        assertEquals(204, enviar("PATCH", "/usuarios/" + usuario.getId() + "/inativar", "", null, null).statusCode());
+        assertEquals(401, enviar("PATCH", "/usuarios/" + usuario.getId() + "/inativar", "", null, null).statusCode());
+        assertEquals(204, enviar("PATCH", "/usuarios/" + usuario.getId() + "/inativar", "", null, "Bearer "+tokenAdmin).statusCode());
+        assertEquals(401, enviar("POST", "/jogadores", "{\"nome\":\"Usuario inativo\"}", "application/json", "Bearer "+tokenAdmin).statusCode());
         assertEquals(400, login("Usuario123!", "segredo").statusCode());
+    }
+
+    private void verificarCancelamentoDesistencia(String tokenUser, String tokenAdmin) throws Exception {
+        var org=enviar("POST","/organizacoes","{\"nome\":\"Retorno do participante\",\"ativo\":true}","application/json","Bearer "+tokenAdmin);
+        Number orgId=JsonPath.read(org.body(),"$.id");
+        String cadastro="{\"organizacaoId\":"+orgId+",\"edicao\":1,\"participantes\":["
+                +"{\"jogadorId\":1,\"equipeId\":1},{\"jogadorId\":2,\"equipeId\":2},"
+                +"{\"jogadorId\":3,\"equipeId\":3},{\"jogadorId\":4,\"equipeId\":4}]}";
+        var criado=enviar("POST","/campeonatos",cadastro,"application/json","Bearer "+tokenAdmin);
+        assertEquals(201,criado.statusCode(),criado.body());
+        Number id=JsonPath.read(criado.body(),"$.id");
+        String base="/campeonatos/"+id;
+        var iniciado=enviar("POST",base+"/iniciar","{\"formato\":\"LIGA\"}","application/json","Bearer "+tokenAdmin);
+        assertEquals(200,iniciado.statusCode(),iniciado.body());
+        Number participante=JsonPath.read(iniciado.body(),"$.fases[0].rodadas[0].partidas[0].mandante.id");
+        String rota=base+"/participantes/"+participante+"/desistencia";
+        assertEquals(200,enviar("POST",base+"/participantes/"+participante+"/desistir",null,null,"Bearer "+tokenAdmin).statusCode());
+        assertEquals(401,enviar("DELETE",rota,null,null,null).statusCode());
+        assertEquals(401,enviar("DELETE",rota,null,null,"Bearer invalido").statusCode());
+        assertEquals(403,enviar("DELETE",rota,null,null,"Bearer "+tokenUser).statusCode());
+        var voltou=enviar("DELETE",rota,null,null,"Bearer "+tokenAdmin);
+        assertEquals(200,voltou.statusCode(),voltou.body());
+        assertEquals(iniciado.body(),voltou.body());
+        assertEquals(voltou.body(),enviar("DELETE",rota,null,null,"Bearer "+tokenAdmin).body());
+        var estranho=enviar("DELETE",base+"/participantes/9223372036854775807/desistencia",null,null,"Bearer "+tokenAdmin);
+        assertEquals(400,estranho.statusCode());
+        assertTrue(estranho.headers().firstValue("Content-Type").orElseThrow().contains("application/problem+json"));
+        assertEquals(404,enviar("DELETE","/campeonatos/9223372036854775807/participantes/"+participante+"/desistencia",null,null,"Bearer "+tokenAdmin).statusCode());
     }
 
     private void verificarIdentificacaoCampeonato(String tokenUser, String tokenAdmin) throws Exception {
@@ -191,8 +231,8 @@ class AutenticacaoTests {
         assertEquals(200,chaveManual.statusCode(),chaveManual.body());
         assertEquals(manuais.get(2).longValue(),((Number)JsonPath.read(chaveManual.body(),"$.fases[0].rodadas[0].partidas[0].mandante.id")).longValue());
         assertEquals(400,enviar("POST",rotaManual,corpoManual,"application/json","Bearer "+tokenAdmin).statusCode());
-        Number extraUm=JsonPath.read(enviar("POST","/jogadores","{\"nome\":\"Extra um\"}","application/json",null).body(),"$.id");
-        Number extraDois=JsonPath.read(enviar("POST","/jogadores","{\"nome\":\"Extra dois\"}","application/json",null).body(),"$.id");
+        Number extraUm=JsonPath.read(enviar("POST","/jogadores","{\"nome\":\"Extra um\"}","application/json","Bearer "+tokenAdmin).body(),"$.id");
+        Number extraDois=JsonPath.read(enviar("POST","/jogadores","{\"nome\":\"Extra dois\"}","application/json","Bearer "+tokenAdmin).body(),"$.id");
         cadastro=cadastro.substring(0,cadastro.length()-2)+",{\"jogadorId\":"+extraUm+",\"equipeId\":1},"
                 +"{\"jogadorId\":"+extraDois+",\"equipeId\":2}]}";
         var criado = enviar("POST", "/campeonatos", cadastro, "application/json", "Bearer " + tokenAdmin);
@@ -282,8 +322,12 @@ class AutenticacaoTests {
     }
 
     private HttpResponse<String> login(String senha, String secret) throws Exception {
+        return login("maria@example.com",senha,secret);
+    }
+
+    private HttpResponse<String> login(String email, String senha, String secret) throws Exception {
         String basic = Base64.getEncoder().encodeToString(("teste:" + secret).getBytes(StandardCharsets.UTF_8));
-        return enviar("POST", "/oauth2/token", "grant_type=urn:futcompetitivo:params:oauth:grant-type:password&username=maria%40example.com&password=" + senha,
+        return enviar("POST", "/oauth2/token", "grant_type=urn:futcompetitivo:params:oauth:grant-type:password&username="+java.net.URLEncoder.encode(email,StandardCharsets.UTF_8)+"&password=" + java.net.URLEncoder.encode(senha,StandardCharsets.UTF_8),
             "application/x-www-form-urlencoded", "Basic " + basic);
     }
 

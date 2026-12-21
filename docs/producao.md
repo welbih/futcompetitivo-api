@@ -88,8 +88,9 @@ java -jar target/futcompetitivo-api-0.0.1-SNAPSHOT.jar
 ```
 
 Use Java 25. O profile `prod` é uma configuração de runtime do Spring, sem
-necessidade de um profile Maven separado. A configuração não adiciona autenticação
-ou autorização aos endpoints da API.
+necessidade de um profile Maven separado. A seguranca se aplica em todos os
+profiles: escritas exigem Bearer JWT e as rotas administrativas exigem ADMIN.
+Veja [autenticacao de escrita](autenticacao-escrita.md).
 
 ## Docker e Railway
 

@@ -2,6 +2,10 @@
 
 API Java 25 com Spring Boot, Spring MVC e Spring Data JPA.
 
+Todas as operacoes de escrita exigem usuario autenticado via Bearer JWT.
+As restricoes de ADMIN existentes continuam valendo; consultas publicas e SSE
+permanecem acessiveis. Veja [autenticacao de escrita e integracao](docs/autenticacao-escrita.md).
+
 ## Arquitetura em camadas
 
 Os pacotes ficam em `src/main/java/com/datadynecode/futcompetitivo/api`:
@@ -32,6 +36,9 @@ Fluxo principal: `controller -> service -> repository -> banco de dados`.
 Cada pacote possui um `package-info.java` com sua responsabilidade. Adicione as classes de cada funcionalidade nesses pacotes conforme o dominio for implementado. A classe principal permanece no pacote raiz para permitir a descoberta automatica dos componentes pelo Spring.
 
 ## Avanco e desistencias
+
+O ADMIN pode retirar uma desistencia e reabrir W.O.s, respeitando jogos e
+etapas posteriores. Veja [endpoint e regras de reversao](docs/cancelar-desistencia.md).
 
 `PATCH /campeonatos/{id}/identificacao` permite ao ADMIN corrigir organizacao e
 edicao em qualquer status, preservando a competicao. Veja

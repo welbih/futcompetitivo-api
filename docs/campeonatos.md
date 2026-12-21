@@ -1,5 +1,9 @@
 # Campeonatos
 
+Todas as escritas exigem `Authorization: Bearer <access_token>`, alem das
+restricoes de ADMIN nas rotas administrativas. Consultas publicas continuam
+abertas. Veja [regra de autenticacao](autenticacao-escrita.md).
+
 O formato `GRUPOS` (dois grupos seguidos de mata-mata) está documentado em
 [Fase de grupos](fase-de-grupos.md), incluindo corte ímpar com vaga extra por desempenho.
 

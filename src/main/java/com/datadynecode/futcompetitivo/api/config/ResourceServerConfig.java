@@ -35,6 +35,7 @@ public class ResourceServerConfig {
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.GET, "/jogadores/{id}/estatisticas").permitAll()
                 .requestMatchers(HttpMethod.GET, "/campeonatos/{id}/eventos").permitAll()
+                .requestMatchers(HttpMethod.DELETE, "/campeonatos/{id}/participantes/{participanteId}/desistencia").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/x1/{id}", "/campeonatos/{id}",
                         "/jogadores/{id}", "/equipes/{id}", "/organizacoes/{id}").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/organizacoes/{id}").hasRole("ADMIN")
@@ -46,9 +47,13 @@ public class ResourceServerConfig {
                         "/campeonatos/{id}/rodadas/{rodadaId}/iniciar",
                         "/campeonatos/{id}/participantes/{participanteId}/desistir").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/campeonatos/{id}/mata-mata/vagas").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/campeonatos/{id}/mata-mata/vagas").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/jogadores/{id}/ativar", "/equipes/{id}/ativar").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/jogadores/{id}", "/equipes/{id}").authenticated()
-                .anyRequest().permitAll())
+                .requestMatchers(HttpMethod.GET, "/**").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/**").permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .anyRequest().authenticated())
             .oauth2ResourceServer(resource -> resource.jwt(jwt ->
                 jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
             .build();
