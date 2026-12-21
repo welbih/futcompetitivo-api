@@ -1,5 +1,9 @@
 # Confrontos pessoais: melhor de três e melhor de cinco
 
+Criacao, resultados e encerramento exigem Bearer de usuario autenticado;
+exclusao continua exigindo ADMIN. As consultas continuam publicas.
+Veja [autenticacao de escrita](autenticacao-escrita.md).
+
 Um X1 é uma série entre **exatamente dois participantes**, cada um com jogador
 e equipe. Informe os IDs dos jogadores e das equipes cadastrados e ativos.
 Cada X1 cria participantes próprios, sem reaproveitar participantes de outros

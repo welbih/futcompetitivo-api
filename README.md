@@ -2,6 +2,10 @@
 
 API Java 25 com Spring Boot, Spring MVC e Spring Data JPA.
 
+Todas as operacoes de escrita exigem usuario autenticado via Bearer JWT.
+As restricoes de ADMIN existentes continuam valendo; consultas publicas e SSE
+permanecem acessiveis. Veja [autenticacao de escrita e integracao](docs/autenticacao-escrita.md).
+
 ## Arquitetura em camadas
 
 Os pacotes ficam em `src/main/java/com/datadynecode/futcompetitivo/api`:

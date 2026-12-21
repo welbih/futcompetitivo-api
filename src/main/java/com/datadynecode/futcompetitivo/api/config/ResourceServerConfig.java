@@ -47,9 +47,13 @@ public class ResourceServerConfig {
                         "/campeonatos/{id}/rodadas/{rodadaId}/iniciar",
                         "/campeonatos/{id}/participantes/{participanteId}/desistir").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/campeonatos/{id}/mata-mata/vagas").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/campeonatos/{id}/mata-mata/vagas").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/jogadores/{id}/ativar", "/equipes/{id}/ativar").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/jogadores/{id}", "/equipes/{id}").authenticated()
-                .anyRequest().permitAll())
+                .requestMatchers(HttpMethod.GET, "/**").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/**").permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .anyRequest().authenticated())
             .oauth2ResourceServer(resource -> resource.jwt(jwt ->
                 jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
             .build();
