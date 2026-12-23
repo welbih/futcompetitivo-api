@@ -48,8 +48,8 @@ public class JogadorEstatisticasService {
                 new Resumo(historico.size(), vitorias, empates, derrotas, marcados, sofridos, marcados - sofridos),
                 maiores(aplicadas, Goleada::golsMarcados), maiores(aplicadas, Goleada::saldoGols),
                 maiores(sofridas, Goleada::golsSofridos), maiores(sofridas, p -> -p.saldoGols()),
-                maiores(adversarios.stream().filter(a -> a.vitorias() > 0).toList(), Adversario::vitorias),
-                maiores(adversarios.stream().filter(a -> a.derrotas() > 0).toList(), Adversario::derrotas));
+                maiores(adversarios.stream().filter(a -> a.vitorias() > a.derrotas()).toList(), Adversario::vitorias),
+                maiores(adversarios.stream().filter(a -> a.derrotas() > a.vitorias()).toList(), Adversario::derrotas));
     }
 
     private <T> List<T> maiores(List<T> registros, ToLongFunction<T> valor) {

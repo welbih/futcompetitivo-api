@@ -31,10 +31,20 @@ GET /jogadores/1/estatisticas?origem=X1
   "Por gols" maximiza gols marcados ou sofridos; "por saldo" maximiza a diferenca
   a favor ou contra. Todos os empates na metrica sao retornados, sem desempate
   secundario por saldo, gols, adversario ou penaltis.
-- Fregueses maximizam o numero de vitorias; carrascos, o numero de derrotas.
-  Retorna todos os adversarios empatados. Se nao houver vitoria/derrota, a lista
-  correspondente fica vazia. `totalConfrontos` e a quantidade de partidas entre
-  os dois jogadores, incluindo empates, no filtro selecionado.
+- `maioresFregueses`: primeiro considera apenas adversarios com `vitorias > derrotas`;
+  entre esses elegiveis, retorna os que possuem a maior quantidade de vitorias.
+- `maioresCarrascos`: primeiro considera apenas adversarios com `derrotas > vitorias`;
+  entre esses elegiveis, retorna os que possuem a maior quantidade de derrotas.
+- Adversarios com `vitorias == derrotas` nao entram em nenhuma das duas categorias,
+  mesmo que tenham vitorias e derrotas registradas. Empates nao alteram a elegibilidade.
+- O filtro de elegibilidade e aplicado **antes** da selecao dos lideres. Preserva
+  todos os adversarios empatados na maior contagem elegivel; nao desempata pelo
+  saldo entre vitorias e derrotas. Se nao houver elegiveis, retorna `[]` na categoria.
+- Tanto a elegibilidade quanto a lideranca usam somente a origem solicitada:
+  `CAMPEONATO`, `X1` ou o historico combinado em `TODOS`. Um mesmo adversario pode
+  ser fregues em uma origem, carrasco em outra e equilibrado em `TODOS`.
+  `totalConfrontos` e a quantidade de partidas entre os dois jogadores, incluindo
+  empates, no filtro selecionado. Os campos de cada adversario permanecem iguais.
 - A agregacao e por jogador, mesmo que ele use diferentes equipes ou registros
   de participante. Inativar jogador, equipe, participante ou organizacao nao
   remove partidas das estatisticas.
@@ -42,6 +52,21 @@ GET /jogadores/1/estatisticas?origem=X1
   nomes/logos. Inativacao nao altera o placar nem os totais historicos.
 - Recordes sao ordenados por `partidaId`; adversarios empatados, por ID do jogador.
 - Uma correcao de resultado aparece na proxima consulta, sem cache de agregados.
+
+## Exemplo de elegibilidade antes da lideranca
+
+Na perspectiva do jogador consultado e dentro da origem escolhida:
+
+| Adversario | Vitorias | Derrotas | Categoria elegivel |
+| --- | --- | --- | --- |
+| A | 5 | 6 | Carrasco |
+| B | 4 | 1 | Fregues |
+| C | 3 | 3 | Nenhuma |
+
+Retorna B em `maioresFregueses` e A em `maioresCarrascos`. As cinco vitorias
+contra A nao removem B da lideranca dos fregueses, pois A nao e elegivel nessa
+categoria. C nao aparece em nenhuma das duas listas. O resumo e os recordes
+de goleadas continuam considerando normalmente todas essas partidas.
 
 ## Contrato JSON
 

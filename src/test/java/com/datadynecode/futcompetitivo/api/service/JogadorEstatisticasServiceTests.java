@@ -29,7 +29,7 @@ class JogadorEstatisticasServiceTests {
     void preparar() { f = new HistoricoJogadorFixture(em); }
 
     @Test
-    void retornaTodosOsEmpatesDosQuatroRecordesEFreguesesECarrascos() {
+    void retornaTodosOsEmpatesDosQuatroRecordesEExcluiAdversariosEquilibrados() {
         var seisUm = f.campeonato(f.dois, true, 6, 4);
         var saldoUm = f.campeonato(f.tres, false, 5, 0);
         var empate = f.campeonato(f.dois, true, 2, 2);
@@ -48,11 +48,8 @@ class JogadorEstatisticasServiceTests {
         assertEquals(List.of(saldoUm.getId(), saldoDois.getId()), ids(response.maioresGoleadasAplicadasPorSaldo()));
         assertEquals(List.of(derrotaUm.getId(), derrotaDois.getId(), derrotaTres.getId()), ids(response.maioresGoleadasSofridasPorGols()));
         assertEquals(List.of(derrotaUm.getId(), derrotaTres.getId()), ids(response.maioresGoleadasSofridasPorSaldo()));
-        assertEquals(List.of(f.rivalUm.getId(), f.rivalDois.getId()), response.maioresFregueses().stream().map(a -> a.adversario().id()).toList());
-        assertEquals(response.maioresFregueses(), response.maioresCarrascos());
-        response.maioresFregueses().forEach(a -> {
-            assertEquals(5, a.totalConfrontos()); assertEquals(2, a.vitorias()); assertEquals(1, a.empates()); assertEquals(2, a.derrotas());
-        });
+        assertTrue(response.maioresFregueses().isEmpty());
+        assertTrue(response.maioresCarrascos().isEmpty());
         var visitante = response.maioresGoleadasAplicadasPorSaldo().getFirst();
         assertEquals("Carla", visitante.adversario().nome());
         assertEquals("C7", visitante.adversario().apelido());
@@ -200,6 +197,102 @@ class JogadorEstatisticasServiceTests {
         assertTrue(response.maioresFregueses().isEmpty()); assertTrue(response.maioresCarrascos().isEmpty());
         assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.buscar(Long.MAX_VALUE, OrigemPartida.TODOS)).getStatusCode().value());
     }
+
+    @Test
+    void filtraElegibilidadeAntesDeSelecionarMaiorQuantidadeDeVitorias() {
+        var equilibrado = rival("Equilibrado", "E");
+        historico(f.dois, OrigemPartida.CAMPEONATO, 5, 6, 0);
+        historico(f.tres, OrigemPartida.CAMPEONATO, 4, 1, 0);
+        historico(equilibrado, OrigemPartida.CAMPEONATO, 3, 3, 0);
+        var response = buscar(OrigemPartida.TODOS);
+        assertEquals(List.of(f.rivalDois.getId()), adversarios(response.maioresFregueses()));
+        assertEquals(List.of(f.rivalUm.getId()), adversarios(response.maioresCarrascos()));
+        assertEquals(4, response.maioresFregueses().getFirst().vitorias());
+        assertEquals(6, response.maioresCarrascos().getFirst().derrotas());
+        assertEquals(new Resumo(22, 12, 0, 10, 12, 10, 2), response.resumo());
+    }
+
+    @Test
+    void filtraElegibilidadeAntesDeSelecionarMaiorQuantidadeDeDerrotas() {
+        historico(f.dois, OrigemPartida.X1, 6, 5, 0);
+        historico(f.tres, OrigemPartida.X1, 1, 4, 0);
+        var response = buscar(OrigemPartida.X1);
+        assertEquals(List.of(f.rivalUm.getId()), adversarios(response.maioresFregueses()));
+        assertEquals(List.of(f.rivalDois.getId()), adversarios(response.maioresCarrascos()));
+        assertEquals(4, response.maioresCarrascos().getFirst().derrotas());
+    }
+
+    @Test
+    void preservaTodosOsLideresElegiveisOrdenadosPorIdComCamposCompletos() {
+        var zeca = rival("Zeca", "Z");
+        var adriano = rival("Adriano", "A");
+        // Insercao em ordem diferente dos IDs e saldos diferentes nao desempata os lideres.
+        historico(adriano, OrigemPartida.X1, 2, 4, 0);
+        historico(zeca, OrigemPartida.CAMPEONATO, 1, 4, 1);
+        historico(f.tres, OrigemPartida.X1, 3, 2, 1);
+        historico(f.dois, OrigemPartida.CAMPEONATO, 3, 1, 2);
+        var response = buscar(OrigemPartida.TODOS);
+        assertEquals(List.of(f.rivalUm.getId(), f.rivalDois.getId()), adversarios(response.maioresFregueses()));
+        assertEquals(List.of(zeca.getJogador().getId(), adriano.getJogador().getId()), adversarios(response.maioresCarrascos()));
+        assertEquals(new Adversario(new JogadorResponse(f.rivalUm.getId(), "Bruno", "B9", true), 6, 3, 2, 1),
+                response.maioresFregueses().getFirst());
+        assertEquals(new Adversario(new JogadorResponse(f.rivalDois.getId(), "Carla", "C7", true), 6, 3, 1, 2),
+                response.maioresFregueses().getLast());
+        assertEquals(new Adversario(new JogadorResponse(zeca.getJogador().getId(), "Zeca", "Z", true), 6, 1, 1, 4),
+                response.maioresCarrascos().getFirst());
+        assertEquals(new Adversario(new JogadorResponse(adriano.getJogador().getId(), "Adriano", "A", true), 6, 2, 0, 4),
+                response.maioresCarrascos().getLast());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"3,1", "1,3", "2,2", "0,0"})
+    void retornaListaVaziaParaCategoriaSemElegiveis(int vitorias, int derrotas) {
+        historico(f.dois, OrigemPartida.CAMPEONATO, vitorias, derrotas, 2);
+        var response = buscar(OrigemPartida.CAMPEONATO);
+        assertEquals(vitorias <= derrotas, response.maioresFregueses().isEmpty());
+        assertEquals(derrotas <= vitorias, response.maioresCarrascos().isEmpty());
+        assertEquals(new Resumo(vitorias + derrotas + 2, vitorias, 2, derrotas, vitorias + 2, derrotas + 2, vitorias - derrotas),
+                response.resumo());
+    }
+
+    @Test
+    void calculaElegibilidadeELiderancaDentroDaOrigemSelecionada() {
+        historico(f.dois, OrigemPartida.CAMPEONATO, 2, 1, 1);
+        historico(f.tres, OrigemPartida.CAMPEONATO, 0, 1, 0);
+        historico(f.dois, OrigemPartida.X1, 1, 2, 0);
+        historico(f.tres, OrigemPartida.X1, 2, 0, 1);
+        var campeonato = buscar(OrigemPartida.CAMPEONATO);
+        assertEquals(List.of(f.rivalUm.getId()), adversarios(campeonato.maioresFregueses()));
+        assertEquals(List.of(f.rivalDois.getId()), adversarios(campeonato.maioresCarrascos()));
+        assertEquals(2, campeonato.maioresFregueses().getFirst().vitorias());
+        assertEquals(1, campeonato.maioresCarrascos().getFirst().derrotas());
+        var x1 = buscar(OrigemPartida.X1);
+        assertEquals(List.of(f.rivalDois.getId()), adversarios(x1.maioresFregueses()));
+        assertEquals(List.of(f.rivalUm.getId()), adversarios(x1.maioresCarrascos()));
+        assertEquals(2, x1.maioresFregueses().getFirst().vitorias());
+        assertEquals(2, x1.maioresCarrascos().getFirst().derrotas());
+        var todos = buscar(OrigemPartida.TODOS);
+        assertEquals(List.of(f.rivalDois.getId()), adversarios(todos.maioresFregueses()));
+        assertTrue(todos.maioresCarrascos().isEmpty()); // Bruno tem 3 vitorias e 3 derrotas apenas no agregado.
+        assertEquals(4, todos.maioresFregueses().getFirst().totalConfrontos());
+    }
+
+    private Participante rival(String nome, String apelido) {
+        var jogador = new Jogador(); jogador.setNome(nome); jogador.setApelido(apelido); em.persist(jogador);
+        var participante = new Participante(); participante.setJogador(jogador); participante.setEquipe(f.equipeRival); em.persist(participante);
+        return participante;
+    }
+
+    private void historico(Participante rival, OrigemPartida origem, int vitorias, int derrotas, int empates) {
+        for (int i = 0; i < vitorias + derrotas + empates; i++) {
+            int marcados = i < vitorias || i >= vitorias + derrotas ? 1 : 0;
+            int sofridos = i >= vitorias ? 1 : 0;
+            if (origem == OrigemPartida.CAMPEONATO) f.campeonato(rival, i % 2 == 0, marcados, sofridos);
+            else f.x1(rival, i % 2 == 0, marcados, sofridos);
+        }
+    }
+
+    private List<Long> adversarios(List<Adversario> registros) { return registros.stream().map(a -> a.adversario().id()).toList(); }
 
     private JogadorEstatisticasResponse buscar(OrigemPartida origem) {
         em.flush(); em.clear(); return service.buscar(f.jogador.getId(), origem);
