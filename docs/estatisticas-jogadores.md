@@ -32,14 +32,17 @@ GET /jogadores/1/estatisticas?origem=X1
   a favor ou contra. Todos os empates na metrica sao retornados, sem desempate
   secundario por saldo, gols, adversario ou penaltis.
 - `maioresFregueses`: primeiro considera apenas adversarios com `vitorias > derrotas`;
-  entre esses elegiveis, retorna os que possuem a maior quantidade de vitorias.
+  entre esses elegiveis, seleciona mais vitorias, depois menos derrotas e,
+  persistindo o empate, menos empates, nessa ordem.
 - `maioresCarrascos`: primeiro considera apenas adversarios com `derrotas > vitorias`;
-  entre esses elegiveis, retorna os que possuem a maior quantidade de derrotas.
+  entre esses elegiveis, seleciona mais derrotas, depois menos vitorias e,
+  persistindo o empate, menos empates, nessa ordem.
 - Adversarios com `vitorias == derrotas` nao entram em nenhuma das duas categorias,
   mesmo que tenham vitorias e derrotas registradas. Empates nao alteram a elegibilidade.
 - O filtro de elegibilidade e aplicado **antes** da selecao dos lideres. Preserva
-  todos os adversarios empatados na maior contagem elegivel; nao desempata pelo
-  saldo entre vitorias e derrotas. Se nao houver elegiveis, retorna `[]` na categoria.
+  todos os adversarios empatados em todos os criterios, ordenados por ID.
+  Se nao houver elegiveis, retorna `[]` na categoria. Penaltis e saldo de gols
+  nao participam dos desempates; os campos e totais retornados nao mudam.
 - Tanto a elegibilidade quanto a lideranca usam somente a origem solicitada:
   `CAMPEONATO`, `X1` ou o historico combinado em `TODOS`. Um mesmo adversario pode
   ser fregues em uma origem, carrasco em outra e equilibrado em `TODOS`.
@@ -67,6 +70,24 @@ Retorna B em `maioresFregueses` e A em `maioresCarrascos`. As cinco vitorias
 contra A nao removem B da lideranca dos fregueses, pois A nao e elegivel nessa
 categoria. C nao aparece em nenhuma das duas listas. O resumo e os recordes
 de goleadas continuam considerando normalmente todas essas partidas.
+
+## Exemplo de desempate
+
+Na perspectiva do jogador consultado, dentro da origem selecionada:
+
+| Adversario | Vitorias | Derrotas | Empates |
+| --- | --- | --- | --- |
+| Jogador 1 | 2 | 0 | 1 |
+| Jogador 2 | 2 | 1 | 0 |
+| Jogador 3 | 2 | 0 | 0 |
+
+Somente o Jogador 3 aparece em `maioresFregueses`: o Jogador 2 perde no
+criterio de menos derrotas e o Jogador 1 no criterio de menos empates.
+Para `maioresCarrascos`, a regra e simetrica: com duas derrotas contra cada
+adversario, prefere menos vitorias e depois menos empates. Se todos os
+criterios forem iguais, todos os lideres sao retornados. Os criterios sao
+calculados novamente para `CAMPEONATO`, `X1` e `TODOS`, usando apenas o
+historico correspondente ao filtro, sem afetar o resumo nem as goleadas.
 
 ## Contrato JSON
 

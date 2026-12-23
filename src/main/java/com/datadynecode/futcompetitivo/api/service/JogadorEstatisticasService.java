@@ -48,8 +48,15 @@ public class JogadorEstatisticasService {
                 new Resumo(historico.size(), vitorias, empates, derrotas, marcados, sofridos, marcados - sofridos),
                 maiores(aplicadas, Goleada::golsMarcados), maiores(aplicadas, Goleada::saldoGols),
                 maiores(sofridas, Goleada::golsSofridos), maiores(sofridas, p -> -p.saldoGols()),
-                maiores(adversarios.stream().filter(a -> a.vitorias() > a.derrotas()).toList(), Adversario::vitorias),
-                maiores(adversarios.stream().filter(a -> a.derrotas() > a.vitorias()).toList(), Adversario::derrotas));
+                lideres(adversarios.stream().filter(a -> a.vitorias() > a.derrotas()).toList(), Adversario::vitorias, Adversario::derrotas),
+                lideres(adversarios.stream().filter(a -> a.derrotas() > a.vitorias()).toList(), Adversario::derrotas, Adversario::vitorias));
+    }
+
+    private List<Adversario> lideres(List<Adversario> elegiveis, ToLongFunction<Adversario> principal,
+                                     ToLongFunction<Adversario> contrario) {
+        var lideres = maiores(elegiveis, principal);
+        lideres = maiores(lideres, a -> -contrario.applyAsLong(a));
+        return maiores(lideres, a -> -a.empates());
     }
 
     private <T> List<T> maiores(List<T> registros, ToLongFunction<T> valor) {

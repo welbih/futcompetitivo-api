@@ -226,22 +226,54 @@ class JogadorEstatisticasServiceTests {
     void preservaTodosOsLideresElegiveisOrdenadosPorIdComCamposCompletos() {
         var zeca = rival("Zeca", "Z");
         var adriano = rival("Adriano", "A");
-        // Insercao em ordem diferente dos IDs e saldos diferentes nao desempata os lideres.
-        historico(adriano, OrigemPartida.X1, 2, 4, 0);
+        // Empates em todos os criterios preservam a ordenacao por ID.
+        historico(adriano, OrigemPartida.X1, 1, 4, 1);
         historico(zeca, OrigemPartida.CAMPEONATO, 1, 4, 1);
-        historico(f.tres, OrigemPartida.X1, 3, 2, 1);
+        historico(f.tres, OrigemPartida.X1, 3, 1, 2);
         historico(f.dois, OrigemPartida.CAMPEONATO, 3, 1, 2);
         var response = buscar(OrigemPartida.TODOS);
         assertEquals(List.of(f.rivalUm.getId(), f.rivalDois.getId()), adversarios(response.maioresFregueses()));
         assertEquals(List.of(zeca.getJogador().getId(), adriano.getJogador().getId()), adversarios(response.maioresCarrascos()));
         assertEquals(new Adversario(new JogadorResponse(f.rivalUm.getId(), "Bruno", "B9", true), 6, 3, 2, 1),
                 response.maioresFregueses().getFirst());
-        assertEquals(new Adversario(new JogadorResponse(f.rivalDois.getId(), "Carla", "C7", true), 6, 3, 1, 2),
+        assertEquals(new Adversario(new JogadorResponse(f.rivalDois.getId(), "Carla", "C7", true), 6, 3, 2, 1),
                 response.maioresFregueses().getLast());
         assertEquals(new Adversario(new JogadorResponse(zeca.getJogador().getId(), "Zeca", "Z", true), 6, 1, 1, 4),
                 response.maioresCarrascos().getFirst());
-        assertEquals(new Adversario(new JogadorResponse(adriano.getJogador().getId(), "Adriano", "A", true), 6, 2, 0, 4),
+        assertEquals(new Adversario(new JogadorResponse(adriano.getJogador().getId(), "Adriano", "A", true), 6, 1, 1, 4),
                 response.maioresCarrascos().getLast());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = OrigemPartida.class, names = {"CAMPEONATO", "X1"})
+    void desempataPorMenosResultadosContrariosEDepoisMenosEmpatesDentroDaOrigem(OrigemPartida origem) {
+        var terceiro = rival("Terceiro", "T");
+        var carrascoUm = rival("Carrasco um", "C1");
+        var carrascoDois = rival("Carrasco dois", "C2");
+        var carrascoTres = rival("Carrasco tres", "C3");
+        historico(f.dois, origem, 2, 0, 1);
+        historico(f.tres, origem, 2, 1, 0);
+        historico(terceiro, origem, 2, 0, 0);
+        historico(carrascoUm, origem, 0, 2, 1);
+        historico(carrascoDois, origem, 1, 2, 0);
+        historico(carrascoTres, origem, 0, 2, 0);
+        var outraOrigem = origem == OrigemPartida.X1 ? OrigemPartida.CAMPEONATO : OrigemPartida.X1;
+        historico(f.dois, outraOrigem, 1, 0, 0);
+        historico(carrascoUm, outraOrigem, 0, 1, 0);
+        var response = buscar(origem);
+        assertEquals(List.of(terceiro.getJogador().getId()), adversarios(response.maioresFregueses()));
+        assertEquals(List.of(carrascoTres.getJogador().getId()), adversarios(response.maioresCarrascos()));
+        // Sem o terceiro candidato, menos derrotas/vitorias prevalece mesmo com mais empates.
+        em.createQuery("update Partida p set p.status = :status where p.mandante.id = :id or p.visitante.id = :id")
+                .setParameter("status", StatusPartida.CANCELADA).setParameter("id", terceiro.getId()).executeUpdate();
+        em.createQuery("update Partida p set p.status = :status where p.mandante.id = :id or p.visitante.id = :id")
+                .setParameter("status", StatusPartida.CANCELADA).setParameter("id", carrascoTres.getId()).executeUpdate();
+        response = buscar(origem);
+        assertEquals(List.of(f.rivalUm.getId()), adversarios(response.maioresFregueses()));
+        assertEquals(List.of(carrascoUm.getJogador().getId()), adversarios(response.maioresCarrascos()));
+        response = buscar(OrigemPartida.TODOS);
+        assertEquals(3, response.maioresFregueses().getFirst().vitorias());
+        assertEquals(3, response.maioresCarrascos().getFirst().derrotas());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
