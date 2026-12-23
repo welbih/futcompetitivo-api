@@ -87,6 +87,36 @@ class JogadorEstatisticasControllerTests {
         assertEquals("Jogador nao encontrado: " + Long.MAX_VALUE, JsonPath.read(response.body(), "$.detail"));
     }
 
+    @Test
+    void novoCriterioPreservaContratoPublicoCamposEOutrasEstatisticas() throws Exception {
+        var ids = new TransactionTemplate(transactions).execute(status -> {
+            var f = new HistoricoJogadorFixture(em);
+            for (int i = 0; i < 3; i++) {
+                f.campeonato(f.dois, true, 1, 0);
+                f.x1(f.dois, false, 0, 1);
+            }
+            f.campeonato(f.tres, false, 1, 0);
+            f.x1(f.tres, true, 1, 0);
+            f.x1(f.tres, false, 0, 1);
+            return List.of(f.jogador.getId(), f.rivalDois.getId());
+        });
+        var response = get(ids.getFirst() + "/estatisticas?origem=TODOS");
+        assertEquals(200, response.statusCode(), response.body());
+        List<Map<String, Object>> fregueses = JsonPath.read(response.body(), "$.maioresFregueses");
+        assertEquals(1, fregueses.size());
+        assertEquals(ids.getLast().longValue(), ((Number) JsonPath.read(response.body(), "$.maioresFregueses[0].adversario.id")).longValue());
+        assertEquals(java.util.Set.of("adversario", "totalConfrontos", "vitorias", "empates", "derrotas"), fregueses.getFirst().keySet());
+        assertEquals(3, fregueses.getFirst().get("totalConfrontos"));
+        assertEquals(2, fregueses.getFirst().get("vitorias"));
+        assertEquals(0, fregueses.getFirst().get("empates"));
+        assertEquals(1, fregueses.getFirst().get("derrotas"));
+        assertEquals(List.of(), JsonPath.read(response.body(), "$.maioresCarrascos"));
+        assertEquals(Map.of("partidasDisputadas", 9, "vitorias", 5, "empates", 0, "derrotas", 4,
+                "golsMarcados", 5, "golsSofridos", 4, "saldoGols", 1), JsonPath.read(response.body(), "$.resumo"));
+        assertEquals(5, ((List<?>) JsonPath.read(response.body(), "$.maioresGoleadasAplicadasPorGols")).size());
+        assertEquals(4, ((List<?>) JsonPath.read(response.body(), "$.maioresGoleadasSofridasPorGols")).size());
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:"
                 + environment.getProperty("local.server.port") + "/jogadores/" + path)).GET().build();
