@@ -79,6 +79,10 @@ gerando a agenda sem registrar resultados. Veja [payload e regras](docs/grupos-m
 
 ## Estatisticas individuais
 
+Historico publico entre dois jogadores: `GET /jogadores/{id}/confrontos/{adversarioId}`,
+com resumos e paginacao independentes de campeonatos e X1. Veja
+[contrato completo e exemplos](docs/confrontos-entre-jogadores.md).
+
 Os formatos com tabela disponibilizam `classificacaoAtual`, com `parcial: true`
 durante a rodada. O historico continua separado em `classificacaoPorRodada`.
 Veja [contrato e regras da classificacao parcial](docs/classificacao-parcial.md).
