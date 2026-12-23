@@ -32,6 +32,7 @@ class FlywayMigrationTests {
     @Autowired private EntityManager entityManager;
     @Autowired private ConfrontoPessoalService confrontosPessoais;
     @Autowired private JogadorEstatisticasService estatisticas;
+    @Autowired private JogadoresConfrontosService historicoConfrontos;
 
     @Test
     @Transactional
@@ -125,6 +126,33 @@ class FlywayMigrationTests {
         assertFalse(campeonatos.buscar(c.id()).participantesDesistentes().isEmpty());
         campeonatos.cancelarDesistencia(c.id(),participante); entityManager.flush(); entityManager.clear();
         assertEquals(antes,campeonatos.buscar(c.id()));
+    }
+
+    @Test
+    @Transactional
+    void consultaConfrontosPaginadosEResumosPorModalidadeNoPostgres() {
+        var f=new com.datadynecode.futcompetitivo.api.suporte.HistoricoJogadorFixture(entityManager);
+        f.fase.setTipo(com.datadynecode.futcompetitivo.api.entity.TipoFase.ELIMINATORIA);
+        var confronto=new com.datadynecode.futcompetitivo.api.entity.Confronto();
+        confronto.setParticipanteUm(f.um); confronto.setParticipanteDois(f.dois);
+        confronto.setTipo(com.datadynecode.futcompetitivo.api.entity.TipoConfronto.IDA_E_VOLTA);
+        f.fase.getConfrontos().add(confronto); entityManager.persist(confronto);
+        var ida=f.campeonato(f.dois,true,3,0); var volta=f.campeonato(f.dois,false,1,4);
+        confronto.getPartidas().add(ida); confronto.getPartidas().add(volta);
+        var empate=f.x1(f.dois,false,2,2); empate.getResultado().setPenaltisMandante(4); empate.getResultado().setPenaltisVisitante(5);
+        f.campeonato(f.tres,true,99,0);
+        entityManager.flush(); entityManager.clear();
+        var response=historicoConfrontos.buscar(f.jogador.getId(),f.rivalUm.getId(),1,1,0,1);
+        assertEquals(new JogadoresConfrontosResponse.Resumo(2,1,1,0,4,4),response.campeonatos().resumo());
+        assertEquals(new JogadoresConfrontosResponse.Resumo(1,0,0,1,2,2),response.x1().resumo());
+        assertEquals(2,response.campeonatos().historico().totalElements()); assertEquals(2,response.campeonatos().historico().totalPages());
+        assertEquals(ida.getId(),response.campeonatos().historico().content().getFirst().partidaId());
+        assertEquals("IDA",response.campeonatos().historico().content().getFirst().idaOuVolta());
+        assertEquals(new JogadorEstatisticasResponse.Penaltis(5,4),response.x1().historico().content().getFirst().penaltis());
+        assertNull(response.x1().historico().content().getFirst().dataPartida());
+        var fora=historicoConfrontos.buscar(f.jogador.getId(),f.rivalUm.getId(),10,1,10,1);
+        assertTrue(fora.campeonatos().historico().content().isEmpty()); assertTrue(fora.x1().historico().content().isEmpty());
+        assertEquals(response.campeonatos().resumo(),fora.campeonatos().resumo());
     }
 
     @Test
